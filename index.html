@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cat Clicker 🐱</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      /* Fallback centering in case Tailwind CDN fails to load */
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+      }
+
+      /* CSS Keyframe Animations */
+      @keyframes bounce {
+        0%, 100% { transform: translateY(0); }
+        40%       { transform: translateY(-30px) scale(1.15); }
+        70%       { transform: translateY(-12px) scale(1.08); }
+      }
+
+      @keyframes wiggle {
+        0%, 100% { transform: rotate(0deg); }
+        20%       { transform: rotate(-12deg) scale(1.1); }
+        50%       { transform: rotate(14deg) scale(1.1); }
+        80%       { transform: rotate(-8deg); }
+      }
+
+      @keyframes sparkle-pop {
+        0%   { transform: scale(0) rotate(0deg);   opacity: 1; }
+        60%  { transform: scale(1.4) rotate(180deg); opacity: 1; }
+        100% { transform: scale(0) rotate(360deg); opacity: 0; }
+      }
+
+      /* Animation Utility Classes */
+      .anim-bounce {
+        animation-name: bounce;
+        animation-duration: 0.7s;
+        animation-fill-mode: forwards;
+      }
+
+      .anim-wiggle {
+        animation-name: wiggle;
+        animation-duration: 0.7s;
+        animation-fill-mode: forwards;
+      }
+
+      .anim-sparkle {
+        animation-name: sparkle-pop;
+        animation-duration: 0.7s;
+        animation-fill-mode: forwards;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen flex flex-col items-center justify-center bg-pink-50">
+
+    <!-- Counter Display -->
+    <div class="mb-8 text-center">
+      <span id="counter-display" class="text-6xl font-bold text-pink-400">0</span>
+      <p class="text-lg text-pink-300 mt-1">pets given</p>
+    </div>
+
+    <!-- Cat Container -->
+    <div id="cat-container" class="relative flex items-center justify-center">
+      <!-- Cat -->
+      <div id="cat" class="cursor-pointer select-none text-8xl">🐱</div>
+
+      <!-- Sparkles overlay -->
+      <div id="sparkles" class="absolute inset-0 pointer-events-none"></div>
+
+      <!-- Speech Bubble -->
+      <div
+        id="speech-bubble"
+        class="absolute -top-16 left-1/2 -translate-x-1/2 bg-white border-2 border-pink-200 rounded-2xl px-4 py-2 text-pink-500 font-semibold text-sm whitespace-nowrap shadow-md hidden"
+      ></div>
+    </div>
+
+    <script>
+      // ── State ────────────────────────────────────────────────────────────────
+      const AppState = {
+        petCount: 0,
+        isAnimating: false,
+        bubbleTimer: null,
+      };
+
+      // ── Data Pools ───────────────────────────────────────────────────────────
+      const REACTION_MESSAGES = [
+        "Purrrr...",
+        "Meow!",
+        "Nyaa~",
+        "ฅ^•ﻌ•^ฅ",
+        "headbutt!",
+        "*kneads*",
+        "content...",
+        "so fluffy~",
+        "brrrt!",
+        "*slow blink*",
+      ];
+
+      const ANIMATIONS = ["bounce", "wiggle", "sparkle"];
+
+      // ── Milestones ───────────────────────────────────────────────────────────
+      const MILESTONES = [10, 50, 100, 500];
+
+      const MILESTONE_MESSAGES = {
+        10:  "✨ First 10 pets! You're a natural!",
+        50:  "🎉 50 pets! The cat is obsessed with you!",
+        100: "🌟 100 pets! LEGENDARY cat petter!",
+        500: "🏆 500 pets! You are the Chosen One!",
+      };
+
+      // ── Bubble Durations ─────────────────────────────────────────────────────
+      const BUBBLE_DURATION_NORMAL    = 1500;
+      const BUBBLE_DURATION_MILESTONE = 2500;
+
+      // ── Logic Layer ──────────────────────────────────────────────────────────
+
+      /**
+       * Returns a new state object with petCount incremented by 1.
+       * Does NOT mutate the input state.
+       * @param {Object} state - AppState-shaped object with petCount property
+       * @returns {Object} new state with petCount + 1
+       */
+      function pet(state) {
+        return { ...state, petCount: state.petCount + 1 };
+      }
+
+      /**
+       * Returns true if count is in the milestones array.
+       * @param {number} count - The current pet count
+       * @param {number[]} milestones - Array of milestone thresholds
+       * @returns {boolean}
+       */
+      function isMilestone(count, milestones) {
+        return milestones.includes(count);
+      }
+
+      /**
+       * Returns the milestone message for count from map, or a generic fallback if not found.
+       * @param {number} count - The current pet count (milestone value)
+       * @param {Object} map - Object mapping milestone counts to messages
+       * @returns {string} Non-empty string message
+       */
+      function getMilestoneMessage(count, map) {
+        return map[count] || "🎉 Amazing!";
+      }
+
+      /**
+       * Returns a randomly selected element from pool using the provided RNG.
+       * @param {string[]} pool - Non-empty array of strings
+       * @param {() => number} random - RNG returning values in [0, 1)
+       * @returns {string} A member of pool
+       */
+      function selectMessage(pool, random) {
+        if (pool.length === 0) {
+          throw new Error("selectMessage: pool must not be empty");
+        }
+        return pool[Math.floor(random() * pool.length)];
+      }
+
+      /**
+       * Returns a randomly selected animation name from pool using the provided RNG.
+       * @param {string[]} pool - Non-empty array of animation names
+       * @param {() => number} random - RNG returning values in [0, 1)
+       * @returns {string} A member of pool
+       */
+      function selectAnimation(pool, random) {
+        if (pool.length === 0) {
+          throw new Error("selectAnimation: pool must not be empty");
+        }
+        return pool[Math.floor(random() * pool.length)];
+      }
+    </script>
+  </body>
+</html>
